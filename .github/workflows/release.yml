@@ -14,6 +14,7 @@ name: Release
 #   tron-VERSION-ARCH-macos.tar.gz   binary with install.sh (x86_64, aarch64)
 #   tron-VERSION-ARCH-macos.tar.zst  the same for `tron update`
 #   tron-VERSION-macos.dmg           universal tron.app on a designed disk image
+#   tron-VERSION-x86_64-windows.zip  Windows executable and license files
 #
 # After publishing, the tron cask in skyline69/homebrew-tap is updated from
 # dist/homebrew/tron.rb. That needs the HOMEBREW_TAP_TOKEN secret: a token that
@@ -227,6 +228,31 @@ jobs:
         with:
           name: macos-binary-${{ matrix.arch }}
           path: bin/tron-${{ matrix.arch }}
+
+  windows:
+    needs: version
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-msvc
+      - uses: Swatinem/rust-cache@v2.9.3
+      - name: Build Windows executable
+        run: cargo build --release --locked -p tron --target x86_64-pc-windows-msvc
+      - name: Package Windows zip
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          $stage = "tron-$env:VERSION-x86_64-windows"
+          New-Item -ItemType Directory -Path $stage | Out-Null
+          Copy-Item target/x86_64-pc-windows-msvc/release/tron.exe "$stage/tron.exe"
+          Copy-Item README.md, LICENSE-MIT, LICENSE-APACHE $stage
+          Compress-Archive -Path "$stage/*" -DestinationPath "$stage.zip"
+      - uses: actions/upload-artifact@v7.0.2
+        with:
+          name: release-windows-x86_64
+          path: tron-*-x86_64-windows.zip
           if-no-files-found: error
 
   dmg:
@@ -295,7 +321,7 @@ jobs:
           if-no-files-found: error
 
   release:
-    needs: [version, linux, flatpak, macos, dmg]
+    needs: [version, linux, flatpak, macos, dmg, windows]
     if: needs.version.outputs.publish == 'true'
     runs-on: ubuntu-latest
     permissions:

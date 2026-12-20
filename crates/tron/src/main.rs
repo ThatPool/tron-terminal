@@ -17,6 +17,7 @@ mod tmux_control;
 mod update;
 
 use std::collections::{HashMap, VecDeque};
+#[cfg(unix)]
 use std::fs::File;
 use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
@@ -106,6 +107,15 @@ const LINK_SCHEMES: [&str; 9] =
     ["http://", "https://", "file://", "mailto:", "ftp://", "sftp://", "ssh://", "git://", "gemini://"];
 
 use cli::Cli;
+
+#[cfg(windows)]
+fn default_shell() -> String {
+    tron_pty::default_shell()
+}
+#[cfg(not(windows))]
+fn default_shell() -> String {
+    "/bin/sh".to_owned()
+}
 
 fn main() -> anyhow::Result<()> {
     env_logger::Builder::new()
@@ -1119,6 +1129,7 @@ impl App {
             remove_env: vec![DEBUG_STARTUP_TOKEN_ENV.into()],
         };
         let data_dir = self.paths.as_ref().map(|p| p.data_dir.as_path());
+        #[cfg(unix)]
         if options.term == "xterm-tron" && !terminfo::is_system_installed() {
             match data_dir.and_then(terminfo::install) {
                 Some(dir) => options.env.push(("TERMINFO_DIRS".into(), terminfo::search_path(&dir))),
@@ -1127,6 +1138,10 @@ impl App {
                     options.term = "xterm-256color".into();
                 }
             }
+        }
+        #[cfg(windows)]
+        if options.term == "xterm-tron" {
+            options.term = "xterm-256color".into();
         }
         // `tron` in the shell runs this tron, `ssh` copies the terminfo entry to hosts,
         // and `tmux` resets the cursor to the configured one.
@@ -1157,7 +1172,7 @@ impl App {
                 .program
                 .take()
                 .or_else(|| std::env::var("SHELL").ok().filter(|s| !s.is_empty()))
-                .unwrap_or_else(|| "/bin/sh".to_owned());
+                .unwrap_or_else(default_shell);
             let mut args = vec!["startup-screen".to_owned(), "--".to_owned(), program];
             args.append(&mut options.args);
             options.args = args;
@@ -2241,7 +2256,7 @@ impl Session {
         if self.focused && !focused_ok {
             return;
         }
-        #[cfg(not(target_os = "macos"))]
+        #[cfg(target_os = "linux")]
         {
             let mut command = Command::new(&self.settings.notify_command);
             command.args(["--app-name", "tron", "--", title, body]);
@@ -2253,6 +2268,8 @@ impl Session {
         {
             spawn_detached(command);
         }
+        #[cfg(target_os = "windows")]
+        let _ = (title, body, &self.settings.notify_command);
     }
 
     /// Output of the command at the top of a scrolled view, or of the last command.
@@ -4882,7 +4899,7 @@ impl Session {
     }
 }
 
-fn spawn_writer(mut writer: File, shared: Arc<Shared>) -> io::Result<mpsc::Sender<Vec<u8>>> {
+fn spawn_writer<W: Write + Send + 'static>(mut writer: W, shared: Arc<Shared>) -> io::Result<mpsc::Sender<Vec<u8>>> {
     let (sender, receiver) = mpsc::channel::<Vec<u8>>();
     thread::Builder::new().name("pty-writer".into()).spawn(move || {
         for bytes in receiver {
@@ -4918,8 +4935,8 @@ struct Pipe {
 /// The kernel holds only about 4 KiB of pty output, and the shell's writes wait
 /// while that is full. Reading without parsing in between frees it as soon as
 /// possible; the parser takes everything that arrived meanwhile in one batch.
-fn spawn_reader(
-    mut reader: File,
+fn spawn_reader<R: Read + Send + 'static>(
+    mut reader: R,
     shared: Arc<Shared>,
     proxy: EventLoopProxy,
     responses: mpsc::Sender<Vec<u8>>,

@@ -25,7 +25,7 @@ accesskit = "0.25.2"
 accesskit_macos = "0.27.3"
 accesskit_unix = "0.24.2"
 anyhow = "1.0.105"
-arboard = { version = "3.7.0", default-features = false }
+arboard = { version = "3.7.0", default-features = false, features = ["image-data"] }
 base64 = "0.23.1"
 bitflags = "2.13.2"
 clap = { version = "4.6.10", features = ["derive"] }
@@ -95,6 +95,7 @@ objc2-user-notifications = { version = "0.3.2", default-features = false, featur
 ] }
 block2 = "0.6.2"
 parking_lot = "0.13.0"
+portable-pty = "0.9.0"
 png = "0.18.1"
 ratatui = "0.30.2"
 regex = "1.13.2"

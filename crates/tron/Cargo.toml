@@ -41,7 +41,7 @@ flate2.workspace = true
 zstd.workspace = true
 tar.workspace = true
 
-[target.'cfg(not(target_os = "macos"))'.dependencies]
+[target.'cfg(unix)'.dependencies]
 smithay-clipboard.workspace = true
 accesskit_unix.workspace = true
 

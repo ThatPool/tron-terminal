@@ -159,13 +159,19 @@ pub(crate) fn file_uri_path(uri: &str) -> Option<String> {
 
 /// Quotes `text` for POSIX shells: single quotes, with `'` written as `'\''`.
 pub(crate) fn save_temp_png(bytes: &[u8]) -> io::Result<PathBuf> {
-    use std::os::unix::fs::OpenOptionsExt;
     use std::time::{SystemTime, UNIX_EPOCH};
     static COUNTER: AtomicU64 = AtomicU64::new(0);
     let stamp = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_millis();
     let seq = COUNTER.fetch_add(1, Ordering::Relaxed);
     let path = std::env::temp_dir().join(format!("tron-paste-{stamp}-{seq}.png"));
-    let mut file = std::fs::OpenOptions::new().write(true).create_new(true).mode(0o600).open(&path)?;
+    let mut options = std::fs::OpenOptions::new();
+    options.write(true).create_new(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.mode(0o600);
+    }
+    let mut file = options.open(&path)?;
     file.write_all(bytes)?;
     Ok(path)
 }
@@ -405,10 +411,15 @@ pub(crate) fn spawn_detached(mut command: Command) {
 
 /// Whether the event loop runs natively on Wayland, where `pre_present_notify`
 /// paces redraws to the compositor's frame callback.
-#[cfg(not(target_os = "macos"))]
+#[cfg(unix)]
 pub(crate) fn is_wayland(event_loop: &dyn ActiveEventLoop) -> bool {
     use winit::platform::wayland::ActiveEventLoopExtWayland;
     event_loop.is_wayland()
+}
+
+#[cfg(target_os = "windows")]
+pub(crate) fn is_wayland(_event_loop: &dyn ActiveEventLoop) -> bool {
+    false
 }
 
 #[cfg(target_os = "macos")]
@@ -418,7 +429,7 @@ pub(crate) fn is_wayland(_event_loop: &dyn ActiveEventLoop) -> bool {
 
 /// Names the window after the desktop entry (Wayland app id, X11 `WM_CLASS`), so
 /// launchers, task bars and desktop search match windows to it and show its icon.
-#[cfg(not(target_os = "macos"))]
+#[cfg(unix)]
 pub(crate) fn with_app_id(attributes: WindowAttributes, event_loop: &dyn ActiveEventLoop) -> WindowAttributes {
     use winit::platform::wayland::{ActiveEventLoopExtWayland, WindowAttributesWayland};
     use winit::platform::x11::{ActiveEventLoopExtX11, WindowAttributesX11};
@@ -430,6 +441,11 @@ pub(crate) fn with_app_id(attributes: WindowAttributes, event_loop: &dyn ActiveE
     } else {
         attributes
     }
+}
+
+#[cfg(target_os = "windows")]
+pub(crate) fn with_app_id(attributes: WindowAttributes, _event_loop: &dyn ActiveEventLoop) -> WindowAttributes {
+    attributes
 }
 
 /// Decodes `%XX` escapes in paths reported through OSC 7 or dropped as `file:` URIs.

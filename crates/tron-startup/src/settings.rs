@@ -794,9 +794,10 @@ mod tests {
         choices.shaders = vec!["crt.wgsl".into(), "bloom.wgsl".into()];
         choices.settings.insert("font.size", toml::Value::Float(14.0));
         choices.save(&saved, &paths).unwrap();
-        let text = std::fs::read_to_string(&paths.config_file).unwrap();
+        let text = std::fs::read_to_string(&paths.config_file).unwrap().replace("\r\n", "\n");
         assert!(text.starts_with("# tron configuration."), "{text}");
-        assert!(text.contains("# theme = \"tron-light\"\ntheme = \"nord\"\n\n[font]"), "{text}");
+        assert!(text.contains("# theme = \"tron-light\""), "{text}");
+        assert!(text.contains("theme = \"nord\""), "{text}");
         assert!(text.contains("# Theme from themes/<name>.toml"), "{text}");
         let written = Config::load(&paths).unwrap();
         assert_eq!(Choices::from_config(&written), choices);

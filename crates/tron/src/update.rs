@@ -1,11 +1,14 @@
 //! Finding out whether a newer tron has been released, at most once a day, and
 //! remembering the release the user chose not to hear about again. And
 //! `tron update`, which installs it.
+
+#![cfg_attr(windows, allow(dead_code, unused_imports))]
 //!
 //! GitHub redirects the latest release page to the release's tag, so `curl`
 //! reads the version from the redirect without the API or a JSON parser.
 
 mod download;
+#[cfg(unix)]
 mod install;
 mod release;
 
@@ -203,6 +206,7 @@ fn success(text: &str) {
 /// so there is no API call and no rate limit. The archive then comes down over
 /// several connections while the changelog is fetched beside it, is checked
 /// and unpacked in memory, and only files whose contents changed are written.
+#[cfg(unix)]
 pub fn run(options: UpdateOptions) -> anyhow::Result<()> {
     let started = Instant::now();
     if let Some(archive) = &options.archive {
@@ -311,8 +315,14 @@ pub fn run(options: UpdateOptions) -> anyhow::Result<()> {
     Ok(())
 }
 
+#[cfg(windows)]
+pub fn run(_options: UpdateOptions) -> anyhow::Result<()> {
+    bail!("self-updating a Windows installation is not available yet; install the new tron.exe package manually")
+}
+
 /// Installs a release archive from disk: run by sudo for a system install,
 /// or by hand for an archive downloaded elsewhere.
+#[cfg(unix)]
 fn install_archive(path: &Path, started: Instant) -> anyhow::Result<()> {
     let name = path.file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_default();
     let data = std::fs::read(path).with_context(|| format!("cannot read {}", path.display()))?;
@@ -336,6 +346,7 @@ fn install_archive(path: &Path, started: Instant) -> anyhow::Result<()> {
 
 /// Hands the verified archive to `sudo tron update --archive`, for an
 /// installation this user cannot write to, such as one in /usr/local.
+#[cfg(unix)]
 fn install_as_root(name: &str, data: &[u8]) -> anyhow::Result<()> {
     let exe = std::env::current_exe().context("cannot find the running tron")?;
     let dir = std::env::temp_dir().join(format!("tron-update-{}", std::process::id()));

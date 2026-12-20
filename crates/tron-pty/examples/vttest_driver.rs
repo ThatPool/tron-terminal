@@ -20,7 +20,7 @@ fn main() {
     let size = WindowSize { cols: cols as u16, rows: rows as u16, cell_width: 10, cell_height: 20 };
     let pty = Pty::spawn(&options, size).expect("spawn");
     let mut reader = pty.reader().unwrap();
-    let mut writer = pty.writer().unwrap();
+    let mut writer: Box<dyn Write + Send> = Box::new(pty.writer().unwrap());
     let (tx, rx) = mpsc::channel::<Vec<u8>>();
     std::thread::spawn(move || {
         let mut buf = [0u8; 65536];
@@ -33,7 +33,7 @@ fn main() {
 
     let mut term = Terminal::new(cols, rows, 0);
     let mut parser = Parser::new();
-    let mut pump = |term: &mut Terminal, writer: &mut std::fs::File, wait: Duration| {
+    let mut pump = |term: &mut Terminal, writer: &mut Box<dyn Write + Send>, wait: Duration| {
         let deadline = Instant::now() + wait;
         while let Some(left) = deadline.checked_duration_since(Instant::now()) {
             let Ok(bytes) = rx.recv_timeout(left) else { break };

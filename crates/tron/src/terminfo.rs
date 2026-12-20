@@ -12,6 +12,8 @@
 //! says. A `tmux` wrapper beside the `ssh` one has it reset to the configured
 //! cursor instead.
 
+#![cfg_attr(windows, allow(dead_code))]
+
 use std::ffi::{OsStr, OsString};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -38,12 +40,9 @@ pub fn path_with(dir: &Path) -> OsString {
     if std::env::split_paths(&existing).any(|entry| entry == dir) {
         return existing;
     }
-    let mut value = OsString::from(dir);
-    if !existing.is_empty() {
-        value.push(":");
-        value.push(existing);
-    }
-    value
+    let mut paths = vec![dir.to_path_buf()];
+    paths.extend(std::env::split_paths(&existing));
+    std::env::join_paths(paths).unwrap_or(existing)
 }
 
 /// Returns `true` if an up-to-date `xterm-tron` entry is already found in the
@@ -162,7 +161,7 @@ fn fingerprint(text: &str) -> String {
     format!("{hash:016x}")
 }
 
-#[cfg(test)]
+#[cfg(all(test, unix))]
 mod tests {
     use super::*;
 

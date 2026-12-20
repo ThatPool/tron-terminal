@@ -14,6 +14,7 @@ mod tour;
 mod ui;
 
 use std::io;
+#[cfg(unix)]
 use std::os::unix::process::CommandExt;
 use std::path::Path;
 use std::process::Command;
@@ -120,6 +121,7 @@ fn mark_shown(marker: &Path) {
 }
 
 /// Replaces this process with the shell, falling back to `/bin/sh`.
+#[cfg(unix)]
 fn hand_off(shell: &[String]) -> ! {
     let (program, args) = shell.split_first().map_or(("/bin/sh", &[][..]), |(p, a)| (p.as_str(), a));
     let command = |program: &str| {
@@ -143,4 +145,20 @@ fn hand_off(shell: &[String]) -> ! {
     let error = command("/bin/sh").exec();
     eprintln!("tron: cannot run /bin/sh: {error}");
     std::process::exit(127)
+}
+
+/// Runs the shell in this terminal window on Windows, then exits with its code.
+#[cfg(windows)]
+fn hand_off(shell: &[String]) -> ! {
+    let (program, args) = shell.split_first().map_or(("powershell.exe", &[][..]), |(p, a)| (p.as_str(), a));
+    let mut command = Command::new(program);
+    command.args(args);
+    for name in ENV {
+        command.env_remove(name);
+    }
+    let status = command.status().unwrap_or_else(|error| {
+        eprintln!("tron: cannot run {program}: {error}");
+        std::process::exit(127)
+    });
+    std::process::exit(status.code().unwrap_or(1));
 }

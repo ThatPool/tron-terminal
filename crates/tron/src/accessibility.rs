@@ -9,23 +9,29 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
+#[cfg(target_os = "linux")]
+use accesskit::{ActionHandler, ActionRequest};
 use accesskit::{
-    ActionHandler, ActionRequest, ActivationHandler, DeactivationHandler, Node, NodeId, Rect, Role, TextPosition,
-    TextSelection, TreeId, TreeInfo, TreeUpdate,
+    ActivationHandler, DeactivationHandler, Node, NodeId, Rect, Role, TextPosition, TextSelection, TreeId, TreeInfo,
+    TreeUpdate,
 };
 use tron_core::{Flags, Row, Snapshot};
 use winit::event_loop::EventLoopProxy;
 use winit::window::Window;
 
-#[cfg(not(target_os = "macos"))]
+#[cfg(target_os = "linux")]
 mod linux;
 #[cfg(target_os = "macos")]
 mod macos;
+#[cfg(target_os = "windows")]
+mod windows;
 
-#[cfg(not(target_os = "macos"))]
+#[cfg(target_os = "linux")]
 use linux::Adapter;
 #[cfg(target_os = "macos")]
 use macos::Adapter;
+#[cfg(target_os = "windows")]
+use windows::Adapter;
 
 const UPDATE_INTERVAL: Duration = Duration::from_millis(100);
 const WINDOW: NodeId = NodeId(0);
@@ -70,8 +76,10 @@ impl DeactivationHandler for Deactivation {
 }
 
 /// The terminal only has one focusable node, so actions need no handling.
+#[cfg(target_os = "linux")]
 struct IgnoreActions;
 
+#[cfg(target_os = "linux")]
 impl ActionHandler for IgnoreActions {
     fn do_action(&mut self, _request: ActionRequest) {}
 }

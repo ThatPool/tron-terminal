@@ -225,6 +225,7 @@ fn dropped_paths_are_shell_quoted() {
     assert_eq!(shell_quote(""), "''");
 }
 
+#[cfg(unix)]
 #[test]
 fn save_temp_png_writes_private_unique_files() {
     use std::os::unix::fs::PermissionsExt;
@@ -248,13 +249,14 @@ fn dropped_file_uris_become_paths() {
 
 #[test]
 fn file_link_paths_resolve_relative_and_home() {
-    let cwd = Path::new("/work/repo");
-    let home = Path::new("/Users/me");
-    assert_eq!(resolve_file_path("src/main.rs", Some(cwd), Some(home)), Some(PathBuf::from("/work/repo/src/main.rs")));
-    assert_eq!(resolve_file_path("~/notes.md", Some(cwd), Some(home)), Some(PathBuf::from("/Users/me/notes.md")));
-    assert_eq!(resolve_file_path("/etc/hosts", None, None), Some(PathBuf::from("/etc/hosts")));
-    assert_eq!(resolve_file_path("src/main.rs", None, Some(home)), None);
-    assert_eq!(resolve_file_path("~/notes.md", Some(cwd), None), None);
+    let cwd = PathBuf::from("work").join("repo");
+    let home = PathBuf::from("Users").join("me");
+    assert_eq!(resolve_file_path("src/main.rs", Some(&cwd), Some(&home)), Some(cwd.join("src/main.rs")));
+    assert_eq!(resolve_file_path("~/notes.md", Some(&cwd), Some(&home)), Some(home.join("notes.md")));
+    let absolute = std::env::temp_dir().join("hosts");
+    assert_eq!(resolve_file_path(&absolute.to_string_lossy(), None, None), Some(absolute));
+    assert_eq!(resolve_file_path("src/main.rs", None, Some(&home)), None);
+    assert_eq!(resolve_file_path("~/notes.md", Some(&cwd), None), None);
 }
 
 #[test]

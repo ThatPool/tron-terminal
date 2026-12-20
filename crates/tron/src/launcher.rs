@@ -5,31 +5,48 @@
 //! disk image, as an AppImage, as a Flatpak or as a plain binary. It also holds
 //! the `ssh` wrapper from [`crate::terminfo`].
 
+#[cfg(unix)]
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 
 /// Flatpak id used when the sandbox does not name one.
+#[cfg(unix)]
 const FLATPAK_ID: &str = "dev.tron.Terminal";
 
 /// Writes the launchers and returns their directory. The `ssh` and `tmux`
 /// wrappers are only kept while tron uses its own terminfo entry.
 pub fn install(data_dir: &Path, wrappers: bool) -> Option<PathBuf> {
     let dir = data_dir.join("bin");
-    if !write_executable(&dir.join("tron"), &tron_script()?) {
-        return None;
-    }
-    if wrappers {
-        crate::terminfo::install_wrappers(data_dir);
-    } else {
-        for name in crate::terminfo::WRAPPED {
-            let _ = std::fs::remove_file(dir.join(name));
+    #[cfg(windows)]
+    {
+        let source = std::env::current_exe().ok()?;
+        let target = dir.join("tron.exe");
+        std::fs::create_dir_all(&dir).ok()?;
+        if source != target {
+            std::fs::copy(source, target).ok()?;
         }
+        let _ = wrappers;
+        Some(dir)
     }
-    Some(dir)
+    #[cfg(unix)]
+    {
+        if !write_executable(&dir.join("tron"), &tron_script()?) {
+            return None;
+        }
+        if wrappers {
+            crate::terminfo::install_wrappers(data_dir);
+        } else {
+            for name in crate::terminfo::WRAPPED {
+                let _ = std::fs::remove_file(dir.join(name));
+            }
+        }
+        Some(dir)
+    }
 }
 
 /// A script that runs the tron this process belongs to. tron rewrites it on
 /// every start, so it follows the installation that ran last.
+#[cfg(unix)]
 fn tron_script() -> Option<String> {
     let target = if tron_pty::in_flatpak() {
         // The launcher runs on the host, outside the sandbox.
@@ -47,6 +64,7 @@ fn tron_script() -> Option<String> {
 }
 
 /// Quotes `text` for a POSIX shell.
+#[cfg(unix)]
 fn quote(text: &str) -> String {
     format!("'{}'", text.replace('\'', r"'\''"))
 }
@@ -54,29 +72,37 @@ fn quote(text: &str) -> String {
 /// Writes an executable script unless it already has `content`. Returns whether
 /// the file holds `content` afterwards.
 pub fn write_executable(path: &Path, content: &str) -> bool {
-    if std::fs::read_to_string(path).ok().as_deref() == Some(content) {
-        return true;
+    #[cfg(windows)]
+    {
+        let _ = (path, content);
+        false
     }
-    let Some(dir) = path.parent() else { return false };
-    if let Err(error) = std::fs::create_dir_all(dir) {
-        log::warn!("cannot create {}: {error}", dir.display());
-        return false;
+    #[cfg(unix)]
+    {
+        if std::fs::read_to_string(path).ok().as_deref() == Some(content) {
+            return true;
+        }
+        let Some(dir) = path.parent() else { return false };
+        if let Err(error) = std::fs::create_dir_all(dir) {
+            log::warn!("cannot create {}: {error}", dir.display());
+            return false;
+        }
+        // Written beside the target and renamed, so a running command never sees a partial file.
+        let name = path.file_name().map_or_else(Default::default, |name| name.to_string_lossy());
+        let temp = dir.join(format!(".{name}.{}", std::process::id()));
+        let written = std::fs::write(&temp, content)
+            .and_then(|()| std::fs::set_permissions(&temp, std::fs::Permissions::from_mode(0o755)))
+            .and_then(|()| std::fs::rename(&temp, path));
+        if let Err(error) = written {
+            log::warn!("cannot write {}: {error}", path.display());
+            let _ = std::fs::remove_file(&temp);
+            return false;
+        }
+        true
     }
-    // Written beside the target and renamed, so a running command never sees a partial file.
-    let name = path.file_name().map_or_else(Default::default, |name| name.to_string_lossy());
-    let temp = dir.join(format!(".{name}.{}", std::process::id()));
-    let written = std::fs::write(&temp, content)
-        .and_then(|()| std::fs::set_permissions(&temp, std::fs::Permissions::from_mode(0o755)))
-        .and_then(|()| std::fs::rename(&temp, path));
-    if let Err(error) = written {
-        log::warn!("cannot write {}: {error}", path.display());
-        let _ = std::fs::remove_file(&temp);
-        return false;
-    }
-    true
 }
 
-#[cfg(test)]
+#[cfg(all(test, unix))]
 mod tests {
     use super::*;
 

@@ -602,13 +602,17 @@ const DEFAULT_BINDINGS: &[(&str, &str)] = &[
     ("super+right", "key:end"),
 ];
 
-#[cfg(not(target_os = "macos"))]
+#[cfg(target_os = "linux")]
 const OPEN_COMMAND: &str = "xdg-open";
+#[cfg(target_os = "windows")]
+const OPEN_COMMAND: &str = "explorer.exe";
 #[cfg(target_os = "macos")]
 const OPEN_COMMAND: &str = "open";
 
-#[cfg(not(target_os = "macos"))]
+#[cfg(target_os = "linux")]
 const NOTIFY_COMMAND: &str = "notify-send";
+#[cfg(target_os = "windows")]
+const NOTIFY_COMMAND: &str = "";
 #[cfg(target_os = "macos")]
 const NOTIFY_COMMAND: &str = "osascript";
 

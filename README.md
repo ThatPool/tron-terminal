@@ -10,7 +10,7 @@
 
 <p align="center">
   <a href="https://github.com/skyline69/tron-terminal/actions/workflows/ci.yml"><img src="https://github.com/skyline69/tron-terminal/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
-  <img src="https://img.shields.io/badge/platforms-Linux%20%7C%20macOS-4fd6ff" alt="Platforms: Linux and macOS">
+  <img src="https://img.shields.io/badge/platforms-Windows%20%7C%20Linux%20%7C%20macOS-4fd6ff" alt="Platforms: Windows, Linux, and macOS">
   <img src="https://img.shields.io/badge/license-MIT%20or%20Apache--2.0-ff4fd8" alt="License: MIT or Apache-2.0">
 </p>
 
@@ -43,8 +43,8 @@
 - **Images and video.** `chafa`, `kitten icat`-style tools, `yazi` previews and
   `mpv --vo=kitty` work out of the box.
 
-Linux (Wayland and X11) and macOS are supported. Tabs and splits are out of
-scope: use your window manager or a multiplexer.
+Windows 10/11, Linux (Wayland and X11), and macOS are supported. Tabs and splits
+are out of scope: use your window manager or a multiplexer.
 
 ## Installation
 
@@ -83,10 +83,17 @@ packages you can install by hand:
 | `tron-VERSION-ARCH.flatpak` | Linux with Flatpak: `flatpak install --user tron-VERSION-ARCH.flatpak`. Shells run on the host |
 | `tron-VERSION-ARCH-linux.tar.gz`, `-macos.tar.gz` | The binary with `install.sh`, which installs it without Rust |
 | `tron-VERSION-ARCH-linux.tar.zst`, `-macos.tar.zst` | The same archive, smaller; `tron update` downloads it |
+| `tron-VERSION-x86_64-windows.zip` | Windows 10/11: extract and run `tron.exe` |
 
 Linux packages need glibc 2.34 or newer (2021 and later distributions). The
 macOS app is not notarized: the first time, open it with right click > Open, or
 allow it under System Settings > Privacy & Security.
+
+The Windows build uses ConPTY and starts PowerShell 7 (`pwsh.exe`) when it is
+available, otherwise Windows PowerShell. Choose another shell with `tron -e
+cmd.exe` or `tron -e wsl.exe`; WSL is only needed when you choose to run WSL.
+Copy and paste use the Windows clipboard. Windows updates are installed by
+downloading and replacing the executable from the release zip.
 
 Options: `--prebuilt` or `--build` choose without asking, `--system` installs
 for all users under `/usr/local`, `--prefix DIR` picks another location,
@@ -112,6 +119,14 @@ sudo apt install libwayland-dev libxkbcommon-dev libfontconfig-dev ncurses-bin
 
 macOS needs nothing beyond the Xcode command line tools; `tic` ships with the
 system. Rendering goes through Metal.
+
+Windows builds use the MSVC Rust target and native Windows GPU backends:
+
+```powershell
+rustup target add x86_64-pc-windows-msvc
+cargo build --release -p tron --target x86_64-pc-windows-msvc
+.\target\x86_64-pc-windows-msvc\release\tron.exe
+```
 
 ```sh
 cargo build --release

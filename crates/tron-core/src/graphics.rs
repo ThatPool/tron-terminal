@@ -1586,6 +1586,7 @@ fn read_file(path: &str, control: &Control) -> Result<Vec<u8>, String> {
 }
 
 /// Reads a POSIX shared memory object by name and unlinks it, as the spec requires.
+#[cfg(unix)]
 fn read_shared_memory(name: &str, control: &Control) -> Result<Vec<u8>, String> {
     let name = name.trim_start_matches('/');
     if name.is_empty() || name.contains('/') || name.contains("..") {
@@ -1597,8 +1598,15 @@ fn read_shared_memory(name: &str, control: &Control) -> Result<Vec<u8>, String> 
     data
 }
 
+/// POSIX shared memory names are not available on Windows.
+#[cfg(windows)]
+fn read_shared_memory(_name: &str, _control: &Control) -> Result<Vec<u8>, String> {
+    Err("ENOTSUP:shared memory transfer is unavailable on Windows".into())
+}
+
 /// Copies the requested range of a shared memory object. It is mapped rather
 /// than read, because macOS cannot `read` shared memory.
+#[cfg(unix)]
 fn map_shared_memory(name: &str, control: &Control) -> Result<Vec<u8>, String> {
     use rustix::mm::{MapFlags, ProtFlags};
     let fd = rustix::shm::open(name, rustix::shm::OFlags::RDONLY, rustix::fs::Mode::empty())
@@ -1713,6 +1721,7 @@ mod tests {
     }
 
     /// Creates a POSIX shared memory object holding `data`, as clients do.
+    #[cfg(unix)]
     fn create_shared_memory(name: &str, data: &[u8]) {
         use rustix::mm::{MapFlags, ProtFlags};
         use rustix::shm::OFlags;
@@ -1732,10 +1741,12 @@ mod tests {
         }
     }
 
+    #[cfg(unix)]
     fn shared_memory_exists(name: &str) -> bool {
         rustix::shm::open(format!("/{name}").as_str(), rustix::shm::OFlags::RDONLY, rustix::fs::Mode::empty()).is_ok()
     }
 
+    #[cfg(unix)]
     #[test]
     fn shared_memory_transfer_is_read_and_unlinked() {
         let name = format!("tron-test-{}", std::process::id());
@@ -1748,6 +1759,7 @@ mod tests {
         assert!(!shared_memory_exists(&name));
     }
 
+    #[cfg(unix)]
     #[test]
     fn shared_memory_with_more_flag_is_not_chunked() {
         let name = format!("tron-test-more-{}", std::process::id());
